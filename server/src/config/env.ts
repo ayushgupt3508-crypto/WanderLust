@@ -5,25 +5,34 @@ import { z } from 'zod';
 // Resolve relative to this file so server/.env loads whether started from root or server/.
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']),
-  PORT: z.coerce.number().int().positive().default(4000),
-  CLIENT_ORIGIN: z.string().url(),
-  DATABASE_URL: z
-    .string()
-    .min(1, 'DATABASE_URL is required')
-    .refine(
-      (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
-      'DATABASE_URL must start with postgresql:// or postgres://'
-    ),
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']),
+    PORT: z.coerce.number().int().positive().default(4000),
+    CLIENT_ORIGIN: z.string().url(),
+    DATABASE_URL: z
+      .string()
+      .min(1, 'DATABASE_URL is required')
+      .refine(
+        (val) => val.startsWith('postgresql://') || val.startsWith('postgres://'),
+        'DATABASE_URL must start with postgresql:// or postgres://'
+      ),
 
-  // Optional in B2; later steps will mark these required when each feature is added.
-  JWT_ACCESS_SECRET: z.string().optional(),
-  JWT_REFRESH_SECRET: z.string().optional(),
-  CLOUDINARY_CLOUD_NAME: z.string().optional(),
-  CLOUDINARY_API_KEY: z.string().optional(),
-  CLOUDINARY_API_SECRET: z.string().optional(),
-});
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+    JWT_ACCESS_TTL: z.string().min(1).default('15m'),
+    JWT_REFRESH_TTL: z.string().min(1).default('7d'),
+    COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+
+    // Optional in B4; later steps will mark these required when uploads are added.
+    CLOUDINARY_CLOUD_NAME: z.string().optional(),
+    CLOUDINARY_API_KEY: z.string().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
+  })
+  .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
+    path: ['JWT_REFRESH_SECRET'],
+    message: 'JWT_REFRESH_SECRET must be different from JWT_ACCESS_SECRET',
+  });
 
 const parsed = envSchema.safeParse(process.env);
 

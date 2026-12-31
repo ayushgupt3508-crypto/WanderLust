@@ -15,6 +15,17 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
+  // express.json() throws a SyntaxError with status 400 on malformed JSON bodies.
+  if (err instanceof SyntaxError && 'status' in err && err.status === 400) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid JSON request body',
+      },
+    });
+    return;
+  }
+
   console.error(env.NODE_ENV === 'production' ? (err?.message ?? 'Unexpected error') : err);
 
   res.status(500).json({
@@ -24,4 +35,3 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     },
   });
 };
-
