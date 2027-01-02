@@ -2,8 +2,9 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Resolve relative to this file so server/.env loads whether started from root or server/.
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// Resolve relative to this file so server/.env (or .env.test in tests) loads from any cwd.
+const envFile = process.env.NODE_ENV === 'test' ? '../../.env.test' : '../../.env';
+dotenv.config({ path: path.resolve(__dirname, envFile) });
 
 const envSchema = z
   .object({

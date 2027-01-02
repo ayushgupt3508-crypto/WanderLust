@@ -1,0 +1,76 @@
+name: Server CI
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-ci.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-ci.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wanderlust
+          POSTGRES_PASSWORD: wanderlust
+          POSTGRES_DB: wanderlust_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U wanderlust -d wanderlust_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      PORT: 4001
+      CLIENT_ORIGIN: http://localhost:5173
+      DATABASE_URL: postgresql://wanderlust:wanderlust@localhost:5432/wanderlust_test?schema=public
+      JWT_ACCESS_SECRET: ci-access-secret-key-at-least-32-chars
+      JWT_REFRESH_SECRET: ci-refresh-secret-key-at-least-32-chars
+      JWT_ACCESS_TTL: 15m
+      JWT_REFRESH_TTL: 7d
+      COOKIE_SAMESITE: lax
+      CLOUDINARY_CLOUD_NAME: ci-cloud
+      CLOUDINARY_API_KEY: ci-key
+      CLOUDINARY_API_SECRET: ci-secret
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        working-directory: server
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        working-directory: server
+        run: npx prisma migrate deploy
+
+      - name: Lint server
+        run: npm run lint --workspace=server
+
+      - name: Typecheck server
+        run: npm run typecheck --workspace=server
+
+      - name: Run tests with coverage
+        run: npm run test:coverage --workspace=server
+
