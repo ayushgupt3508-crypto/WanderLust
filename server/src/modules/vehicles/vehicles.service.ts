@@ -2,6 +2,8 @@ import { Prisma, VehicleStatus, type Vehicle, type VehicleImage } from '@prisma/
 import { cloudinary } from '../../config/cloudinary';
 import { prisma } from '../../db/prisma';
 import { AppError } from '../../utils/AppError';
+import { parseCalendarDate } from '../../utils/dates';
+import { buildAvailableForDatesWhere } from '../../services/availability.service';
 import type {
   AddVehicleImageInput,
   CreateVehicleInput,
@@ -77,6 +79,15 @@ const imagesInclude = {
 export async function listVehicles(query: ListVehiclesQuery, isAdmin: boolean) {
   const where: Prisma.VehicleWhereInput = {};
 
+  if (query.startDate && query.endDate) {
+    Object.assign(
+      where,
+      buildAvailableForDatesWhere(
+        parseCalendarDate(query.startDate),
+        parseCalendarDate(query.endDate)
+      )
+    );
+  }
   if (!isAdmin) {
     where.status = VehicleStatus.AVAILABLE;
   }

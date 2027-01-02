@@ -7,12 +7,14 @@ import {
   createVehicleHandler,
   deleteVehicleHandler,
   deleteVehicleImageHandler,
+  getVehicleAvailabilityHandler,
   getVehicleByIdHandler,
   listVehiclesHandler,
   updateVehicleHandler,
 } from './vehicles.controller';
 import {
   addVehicleImageSchema,
+  availabilityQuerySchema,
   createVehicleSchema,
   listVehiclesQuerySchema,
   updateVehicleSchema,
@@ -27,6 +29,12 @@ vehiclesRouter.get(
   optionalAuth,
   validate({ query: listVehiclesQuerySchema }),
   listVehiclesHandler
+);
+
+vehiclesRouter.get(
+  '/:id/availability',
+  validate({ params: vehicleIdParamsSchema, query: availabilityQuerySchema }),
+  getVehicleAvailabilityHandler
 );
 
 vehiclesRouter.get(

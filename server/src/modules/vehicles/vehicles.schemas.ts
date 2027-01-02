@@ -2,6 +2,7 @@ import { Category, Fuel, Transmission, VehicleStatus } from '@prisma/client';
 import { z } from 'zod';
 import { VEHICLE_IMAGE_FOLDER } from '../../config/cloudinary';
 import { env } from '../../config/env';
+import { calendarDateSchema, validateDateRangeBounds } from '../../utils/dates';
 
 const maxModelYear = new Date().getUTCFullYear() + 1;
 
@@ -33,8 +34,19 @@ export const addVehicleImageSchema = z.object({
     ),
 });
 
+export const availabilityQuerySchema = z
+  .object({
+    startDate: calendarDateSchema,
+    endDate: calendarDateSchema,
+  })
+  .superRefine((data, ctx) => {
+    validateDateRangeBounds(data.startDate, data.endDate, ctx);
+  });
+
 export const listVehiclesQuerySchema = z
   .object({
+    startDate: calendarDateSchema.optional(),
+    endDate: calendarDateSchema.optional(),
     category: z.nativeEnum(Category).optional(),
     fuel: z.nativeEnum(Fuel).optional(),
     transmission: z.nativeEnum(Transmission).optional(),
@@ -46,14 +58,41 @@ export const listVehiclesQuerySchema = z
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(12),
   })
-  .refine(
-    (data) =>
-      data.minPrice === undefined || data.maxPrice === undefined || data.minPrice <= data.maxPrice,
-    {
-      path: ['maxPrice'],
-      message: 'maxPrice must be greater than or equal to minPrice',
+  .superRefine((data, ctx) => {
+    if (
+      data.minPrice !== undefined &&
+      data.maxPrice !== undefined &&
+      data.minPrice > data.maxPrice
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['maxPrice'],
+        message: 'maxPrice must be greater than or equal to minPrice',
+      });
     }
-  );
+
+    if (data.startDate && !data.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: 'endDate is required when startDate is provided',
+      });
+      return;
+    }
+
+    if (!data.startDate && data.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['startDate'],
+        message: 'startDate is required when endDate is provided',
+      });
+      return;
+    }
+
+    if (data.startDate && data.endDate) {
+      validateDateRangeBounds(data.startDate, data.endDate, ctx);
+    }
+  });
 
 export const createVehicleSchema = z.object({
   brand: z.string().trim().min(1, 'Brand is required').max(80),
@@ -74,6 +113,7 @@ export const updateVehicleSchema = createVehicleSchema
     message: 'At least one field must be provided',
   });
 
+export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 export type ListVehiclesQuery = z.infer<typeof listVehiclesQuerySchema>;
 export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
 export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
