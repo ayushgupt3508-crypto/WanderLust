@@ -65,6 +65,9 @@ jobs:
         working-directory: server
         run: npx prisma migrate deploy
 
+      - name: Check API contract sync
+        run: npm run check:contract --workspace=server
+
       - name: Lint server
         run: npm run lint --workspace=server
 
