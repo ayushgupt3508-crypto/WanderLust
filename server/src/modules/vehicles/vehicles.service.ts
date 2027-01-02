@@ -192,8 +192,19 @@ export async function updateVehicle(id: string, input: UpdateVehicleInput) {
   }
 }
 
+async function destroyCloudinaryAsset(publicId: string) {
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch (err) {
+    console.error(`Failed to destroy Cloudinary asset ${publicId}:`, err);
+  }
+}
+
 export async function deleteVehicle(id: string) {
-  const existing = await prisma.vehicle.findUnique({ where: { id }, select: { id: true } });
+  const existing = await prisma.vehicle.findUnique({
+    where: { id },
+    select: { id: true, images: { select: { publicId: true } } },
+  });
   if (!existing) {
     throw new AppError(404, 'NOT_FOUND', 'Vehicle not found');
   }
@@ -219,6 +230,8 @@ export async function deleteVehicle(id: string) {
     }
     throw err;
   }
+
+  await Promise.all(existing.images.map((img) => destroyCloudinaryAsset(img.publicId)));
 }
 
 export async function addVehicleImage(vehicleId: string, input: AddVehicleImageInput) {
@@ -261,10 +274,6 @@ export async function deleteVehicleImage(vehicleId: string, imageId: string) {
   // Database is the source of truth: delete the row first, then clean up Cloudinary.
   await prisma.vehicleImage.delete({ where: { id: image.id } });
 
-  try {
-    await cloudinary.uploader.destroy(image.publicId);
-  } catch (err) {
-    console.error(`Failed to destroy Cloudinary asset ${image.publicId}:`, err);
-  }
+  await destroyCloudinaryAsset(image.publicId);
 }
 
