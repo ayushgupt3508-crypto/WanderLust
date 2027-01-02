@@ -24,10 +24,9 @@ const envSchema = z
     JWT_REFRESH_TTL: z.string().min(1).default('7d'),
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
-    // Optional in B4; later steps will mark these required when uploads are added.
-    CLOUDINARY_CLOUD_NAME: z.string().optional(),
-    CLOUDINARY_API_KEY: z.string().optional(),
-    CLOUDINARY_API_SECRET: z.string().optional(),
+    CLOUDINARY_CLOUD_NAME: z.string().min(1, 'CLOUDINARY_CLOUD_NAME is required'),
+    CLOUDINARY_API_KEY: z.string().min(1, 'CLOUDINARY_API_KEY is required'),
+    CLOUDINARY_API_SECRET: z.string().min(1, 'CLOUDINARY_API_SECRET is required'),
   })
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     path: ['JWT_REFRESH_SECRET'],

@@ -1,7 +1,9 @@
 import { Prisma, VehicleStatus, type Vehicle, type VehicleImage } from '@prisma/client';
+import { cloudinary } from '../../config/cloudinary';
 import { prisma } from '../../db/prisma';
 import { AppError } from '../../utils/AppError';
 import type {
+  AddVehicleImageInput,
   CreateVehicleInput,
   ListVehiclesQuery,
   UpdateVehicleInput,
@@ -216,6 +218,53 @@ export async function deleteVehicle(id: string) {
       );
     }
     throw err;
+  }
+}
+
+export async function addVehicleImage(vehicleId: string, input: AddVehicleImageInput) {
+  const vehicle = await prisma.vehicle.findUnique({
+    where: { id: vehicleId },
+    select: { id: true },
+  });
+  if (!vehicle) {
+    throw new AppError(404, 'NOT_FOUND', 'Vehicle not found');
+  }
+
+  const image = await prisma.$transaction(async (tx) => {
+    const agg = await tx.vehicleImage.aggregate({
+      where: { vehicleId },
+      _max: { position: true },
+    });
+    const nextPosition = (agg._max.position ?? 0) + 1;
+
+    return tx.vehicleImage.create({
+      data: {
+        vehicleId,
+        publicId: input.publicId,
+        url: input.url,
+        position: nextPosition,
+      },
+    });
+  });
+
+  return toPublicImage(image);
+}
+
+export async function deleteVehicleImage(vehicleId: string, imageId: string) {
+  const image = await prisma.vehicleImage.findFirst({
+    where: { id: imageId, vehicleId },
+  });
+  if (!image) {
+    throw new AppError(404, 'NOT_FOUND', 'Vehicle image not found');
+  }
+
+  // Database is the source of truth: delete the row first, then clean up Cloudinary.
+  await prisma.vehicleImage.delete({ where: { id: image.id } });
+
+  try {
+    await cloudinary.uploader.destroy(image.publicId);
+  } catch (err) {
+    console.error(`Failed to destroy Cloudinary asset ${image.publicId}:`, err);
   }
 }
 

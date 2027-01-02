@@ -1,10 +1,36 @@
 import { Category, Fuel, Transmission, VehicleStatus } from '@prisma/client';
 import { z } from 'zod';
+import { VEHICLE_IMAGE_FOLDER } from '../../config/cloudinary';
+import { env } from '../../config/env';
 
 const maxModelYear = new Date().getUTCFullYear() + 1;
 
 export const vehicleIdParamsSchema = z.object({
   id: z.string().uuid('Invalid vehicle id'),
+});
+
+export const vehicleImageParamsSchema = z.object({
+  id: z.string().uuid('Invalid vehicle id'),
+  imageId: z.string().uuid('Invalid image id'),
+});
+
+export const addVehicleImageSchema = z.object({
+  publicId: z
+    .string()
+    .trim()
+    .min(1, 'publicId is required')
+    .refine(
+      (val) => val.startsWith(`${VEHICLE_IMAGE_FOLDER}/`),
+      `publicId must start with "${VEHICLE_IMAGE_FOLDER}/"`
+    ),
+  url: z
+    .string()
+    .trim()
+    .url('url must be a valid URL')
+    .refine(
+      (val) => val.startsWith(`https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/`),
+      `url must start with https://res.cloudinary.com/${env.CLOUDINARY_CLOUD_NAME}/`
+    ),
 });
 
 export const listVehiclesQuerySchema = z
@@ -51,4 +77,5 @@ export const updateVehicleSchema = createVehicleSchema
 export type ListVehiclesQuery = z.infer<typeof listVehiclesQuerySchema>;
 export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
 export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
+export type AddVehicleImageInput = z.infer<typeof addVehicleImageSchema>;
 

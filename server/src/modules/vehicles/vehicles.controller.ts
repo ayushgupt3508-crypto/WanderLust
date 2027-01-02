@@ -1,6 +1,7 @@
 import { Role } from '@prisma/client';
 import type { RequestHandler } from 'express';
 import type {
+  AddVehicleImageInput,
   CreateVehicleInput,
   ListVehiclesQuery,
   UpdateVehicleInput,
@@ -35,6 +36,22 @@ export const updateVehicleHandler: RequestHandler = async (req, res) => {
 
 export const deleteVehicleHandler: RequestHandler = async (req, res) => {
   await vehiclesService.deleteVehicle(req.params.id as string);
+  res.status(204).send();
+};
+
+export const addVehicleImageHandler: RequestHandler = async (req, res) => {
+  const image = await vehiclesService.addVehicleImage(
+    req.params.id as string,
+    req.body as AddVehicleImageInput
+  );
+  res.status(201).json({ data: image });
+};
+
+export const deleteVehicleImageHandler: RequestHandler = async (req, res) => {
+  await vehiclesService.deleteVehicleImage(
+    req.params.id as string,
+    req.params.imageId as string
+  );
   res.status(204).send();
 };
 

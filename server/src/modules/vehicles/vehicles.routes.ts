@@ -3,17 +3,21 @@ import { Router } from 'express';
 import { optionalAuth, requireAuth, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import {
+  addVehicleImageHandler,
   createVehicleHandler,
   deleteVehicleHandler,
+  deleteVehicleImageHandler,
   getVehicleByIdHandler,
   listVehiclesHandler,
   updateVehicleHandler,
 } from './vehicles.controller';
 import {
+  addVehicleImageSchema,
   createVehicleSchema,
   listVehiclesQuerySchema,
   updateVehicleSchema,
   vehicleIdParamsSchema,
+  vehicleImageParamsSchema,
 } from './vehicles.schemas';
 
 export const vehiclesRouter = Router();
@@ -54,5 +58,21 @@ vehiclesRouter.delete(
   requireRole(Role.ADMIN),
   validate({ params: vehicleIdParamsSchema }),
   deleteVehicleHandler
+);
+
+vehiclesRouter.post(
+  '/:id/images',
+  requireAuth,
+  requireRole(Role.ADMIN),
+  validate({ params: vehicleIdParamsSchema, body: addVehicleImageSchema }),
+  addVehicleImageHandler
+);
+
+vehiclesRouter.delete(
+  '/:id/images/:imageId',
+  requireAuth,
+  requireRole(Role.ADMIN),
+  validate({ params: vehicleImageParamsSchema }),
+  deleteVehicleImageHandler
 );
 
