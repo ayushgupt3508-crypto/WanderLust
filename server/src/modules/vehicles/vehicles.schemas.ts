@@ -1,0 +1,54 @@
+import { Category, Fuel, Transmission, VehicleStatus } from '@prisma/client';
+import { z } from 'zod';
+
+const maxModelYear = new Date().getUTCFullYear() + 1;
+
+export const vehicleIdParamsSchema = z.object({
+  id: z.string().uuid('Invalid vehicle id'),
+});
+
+export const listVehiclesQuerySchema = z
+  .object({
+    category: z.nativeEnum(Category).optional(),
+    fuel: z.nativeEnum(Fuel).optional(),
+    transmission: z.nativeEnum(Transmission).optional(),
+    seats: z.coerce.number().int().min(1).max(12).optional(),
+    minPrice: z.coerce.number().int().min(0).optional(),
+    maxPrice: z.coerce.number().int().min(0).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    sort: z.enum(['price_asc', 'price_desc', 'newest']).default('newest'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(12),
+  })
+  .refine(
+    (data) =>
+      data.minPrice === undefined || data.maxPrice === undefined || data.minPrice <= data.maxPrice,
+    {
+      path: ['maxPrice'],
+      message: 'maxPrice must be greater than or equal to minPrice',
+    }
+  );
+
+export const createVehicleSchema = z.object({
+  brand: z.string().trim().min(1, 'Brand is required').max(80),
+  model: z.string().trim().min(1, 'Model is required').max(80),
+  category: z.nativeEnum(Category),
+  regNo: z.string().trim().toUpperCase().min(4, 'Registration number is too short').max(20),
+  modelYear: z.coerce.number().int().min(1990).max(maxModelYear),
+  fuel: z.nativeEnum(Fuel),
+  transmission: z.nativeEnum(Transmission),
+  seats: z.coerce.number().int().min(1).max(12),
+  pricePerDayPaise: z.coerce.number().int().positive('pricePerDayPaise must be greater than 0'),
+  status: z.nativeEnum(VehicleStatus).optional(),
+});
+
+export const updateVehicleSchema = createVehicleSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided',
+  });
+
+export type ListVehiclesQuery = z.infer<typeof listVehiclesQuerySchema>;
+export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
+export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
+

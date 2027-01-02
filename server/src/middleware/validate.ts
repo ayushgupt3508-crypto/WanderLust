@@ -9,7 +9,7 @@ interface ValidationSchemas {
 }
 
 export function validate(schemas: ValidationSchemas): RequestHandler {
-  return (req, _res, next) => {
+  return (req, res, next) => {
     const details: ErrorDetail[] = [];
 
     if (schemas.body) {
@@ -49,6 +49,8 @@ export function validate(schemas: ValidationSchemas): RequestHandler {
             message: issue.message,
           });
         }
+      } else {
+        res.locals.query = result.data;
       }
     }
 
