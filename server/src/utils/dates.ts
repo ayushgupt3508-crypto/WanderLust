@@ -54,6 +54,12 @@ export function daysInclusive(startDate: string, endDate: string): number {
   return Math.round((end.getTime() - start.getTime()) / MS_PER_DAY) + 1;
 }
 
+export function addDays(dateStr: string, days: number): string {
+  const date = parseCalendarDate(dateStr);
+  date.setUTCDate(date.getUTCDate() + days);
+  return formatCalendarDate(date);
+}
+
 export function todayInBusinessTimezone(): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: BUSINESS_TIMEZONE,

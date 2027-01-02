@@ -1,10 +1,27 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { createBookingHandler } from './bookings.controller';
-import { createBookingSchema } from './bookings.schemas';
+import {
+  cancelBookingHandler,
+  createBookingHandler,
+  getBookingByIdHandler,
+  listMyBookingsHandler,
+} from './bookings.controller';
+import {
+  bookingIdParamsSchema,
+  createBookingSchema,
+  listMyBookingsQuerySchema,
+} from './bookings.schemas';
 
 export const bookingsRouter = Router();
 
-bookingsRouter.post('/', requireAuth, validate({ body: createBookingSchema }), createBookingHandler);
+bookingsRouter.use(requireAuth);
 
+bookingsRouter.post('/', validate({ body: createBookingSchema }), createBookingHandler);
+bookingsRouter.get('/me', validate({ query: listMyBookingsQuerySchema }), listMyBookingsHandler);
+bookingsRouter.get('/:id', validate({ params: bookingIdParamsSchema }), getBookingByIdHandler);
+bookingsRouter.patch(
+  '/:id/cancel',
+  validate({ params: bookingIdParamsSchema }),
+  cancelBookingHandler
+);

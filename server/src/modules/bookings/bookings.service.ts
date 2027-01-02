@@ -2,19 +2,29 @@ import {
   BookingStatus,
   PaymentStatus,
   Prisma,
+  Role,
   VehicleStatus,
   type Booking,
   type Vehicle,
   type VehicleImage,
 } from '@prisma/client';
 import { prisma } from '../../db/prisma';
+import { BLOCKING_BOOKING_STATUSES } from '../../services/availability.service';
 import { AppError } from '../../utils/AppError';
 import { daysInclusive, formatCalendarDate, parseCalendarDate } from '../../utils/dates';
-import { BLOCKING_BOOKING_STATUSES } from '../../services/availability.service';
-import type { CreateBookingInput } from './bookings.schemas';
+import { assertTransition } from './bookingStatus';
+import type {
+  CreateBookingInput,
+  ListAdminBookingsQuery,
+  ListMyBookingsQuery,
+} from './bookings.schemas';
 
 export type BookingWithVehicle = Booking & {
   vehicle: Vehicle & { images: VehicleImage[] };
+};
+
+export type BookingWithVehicleAndUser = BookingWithVehicle & {
+  user: { id: string; name: string; email: string };
 };
 
 export interface PublicBooking {
@@ -34,6 +44,14 @@ export interface PublicBooking {
   status: Booking['status'];
   paymentStatus: Booking['paymentStatus'];
   createdAt: string;
+}
+
+export interface AdminBooking extends PublicBooking {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+  };
 }
 
 export function toPublicBooking(booking: BookingWithVehicle): PublicBooking {
@@ -59,6 +77,32 @@ export function toPublicBooking(booking: BookingWithVehicle): PublicBooking {
     createdAt: booking.createdAt.toISOString(),
   };
 }
+
+export function toAdminBooking(booking: BookingWithVehicleAndUser): AdminBooking {
+  return {
+    ...toPublicBooking(booking),
+    user: {
+      id: booking.user.id,
+      name: booking.user.name,
+      email: booking.user.email,
+    },
+  };
+}
+
+export const bookingVehicleInclude = {
+  vehicle: {
+    include: {
+      images: { orderBy: { position: 'asc' as const }, take: 1 },
+    },
+  },
+};
+
+export const bookingAdminInclude = {
+  ...bookingVehicleInclude,
+  user: {
+    select: { id: true, name: true, email: true },
+  },
+};
 
 /**
  * Detects PostgreSQL exclusion-constraint violations (SQLSTATE 23P01) across Prisma error shapes.
@@ -129,13 +173,7 @@ export async function createBooking(userId: string, input: CreateBookingInput) {
           status: BookingStatus.PENDING,
           paymentStatus: PaymentStatus.UNPAID,
         },
-        include: {
-          vehicle: {
-            include: {
-              images: { orderBy: { position: 'asc' }, take: 1 },
-            },
-          },
-        },
+        include: bookingVehicleInclude,
       });
     });
 
@@ -155,3 +193,137 @@ export async function createBooking(userId: string, input: CreateBookingInput) {
   }
 }
 
+export async function listMyBookings(userId: string, query: ListMyBookingsQuery) {
+  const where: Prisma.BookingWhereInput = { userId };
+  if (query.status) {
+    where.status = query.status;
+  }
+
+  const skip = (query.page - 1) * query.pageSize;
+  const take = query.pageSize;
+
+  const [bookings, total] = await prisma.$transaction([
+    prisma.booking.findMany({
+      where,
+      include: bookingVehicleInclude,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
+    }),
+    prisma.booking.count({ where }),
+  ]);
+
+  return {
+    data: bookings.map(toPublicBooking),
+    meta: {
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / query.pageSize),
+    },
+  };
+}
+
+export async function getBookingById(bookingId: string, actor: { id: string; role: Role }) {
+  const isAdmin = actor.role === Role.ADMIN;
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: bookingAdminInclude,
+  });
+
+  // Return 404 (not 403) for other users' bookings so callers cannot probe booking IDs.
+  if (!booking || (!isAdmin && booking.userId !== actor.id)) {
+    throw new AppError(404, 'NOT_FOUND', 'Booking not found');
+  }
+
+  return isAdmin ? toAdminBooking(booking) : toPublicBooking(booking);
+}
+
+export async function cancelBooking(bookingId: string, actor: { id: string; role: Role }) {
+  const isAdmin = actor.role === Role.ADMIN;
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { id: true, userId: true, status: true },
+  });
+
+  if (!booking || (!isAdmin && booking.userId !== actor.id)) {
+    throw new AppError(404, 'NOT_FOUND', 'Booking not found');
+  }
+
+  assertTransition(booking.status, BookingStatus.CANCELLED, actor.role);
+
+  // PAYMENT-HOOK: refund / payment cancellation will be handled here in a later phase
+
+  const updated = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status: BookingStatus.CANCELLED },
+    include: bookingAdminInclude,
+  });
+
+  return isAdmin ? toAdminBooking(updated) : toPublicBooking(updated);
+}
+
+export async function listAdminBookings(query: ListAdminBookingsQuery) {
+  const where: Prisma.BookingWhereInput = {};
+  if (query.status) {
+    where.status = query.status;
+  }
+  if (query.vehicleId) {
+    where.vehicleId = query.vehicleId;
+  }
+  if (query.from) {
+    where.endDate = { gte: parseCalendarDate(query.from) };
+  }
+  if (query.to) {
+    where.startDate = { lte: parseCalendarDate(query.to) };
+  }
+
+  const skip = (query.page - 1) * query.pageSize;
+  const take = query.pageSize;
+
+  const [bookings, total] = await prisma.$transaction([
+    prisma.booking.findMany({
+      where,
+      include: bookingAdminInclude,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
+    }),
+    prisma.booking.count({ where }),
+  ]);
+
+  return {
+    data: bookings.map(toAdminBooking),
+    meta: {
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / query.pageSize),
+    },
+  };
+}
+
+export async function updateBookingStatusByAdmin(bookingId: string, status: BookingStatus) {
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { id: true, status: true },
+  });
+
+  if (!booking) {
+    throw new AppError(404, 'NOT_FOUND', 'Booking not found');
+  }
+
+  assertTransition(booking.status, status, Role.ADMIN);
+
+  if (status === BookingStatus.CANCELLED) {
+    // PAYMENT-HOOK: refund / payment cancellation will be handled here in a later phase
+  }
+
+  const updated = await prisma.booking.update({
+    where: { id: bookingId },
+    data: { status },
+    include: bookingAdminInclude,
+  });
+
+  return toAdminBooking(updated);
+}
